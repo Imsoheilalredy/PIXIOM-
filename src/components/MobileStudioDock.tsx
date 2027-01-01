@@ -125,7 +125,7 @@ export const MobileStudioDock: React.FC<MobileStudioDockProps> = ({
       {resolvedTab && (
         <div
           data-testid="mobile-controls-sheet"
-          className="glass-floating absolute bottom-full inset-x-2 mb-2 rounded-2xl overflow-hidden flex flex-col max-h-[56dvh]"
+          className="glass-floating absolute bottom-full inset-x-2 mb-2 rounded-2xl overflow-hidden flex flex-col max-h-[52dvh]"
         >
           <div className="px-4 py-2.5 border-b border-white/[0.08] flex items-center justify-between shrink-0">
             <div className="flex items-center gap-2 min-w-0">
