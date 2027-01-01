@@ -42,6 +42,15 @@ function runTypedVideoPipeline(
         stabilizeEngineConfigForVideo('2bit', engines['2bit'], temporal),
         adaptiveHysteresis
       ).output;
+    case 'pattern-bitmap':
+      return executeRenderingPipeline(
+        buffer,
+        structureConfig,
+        colorConfig,
+        'pattern-bitmap',
+        stabilizeEngineConfigForVideo('pattern-bitmap', engines['pattern-bitmap'], temporal),
+        adaptiveHysteresis
+      ).output;
     case 'cga':
       return executeRenderingPipeline(
         buffer,

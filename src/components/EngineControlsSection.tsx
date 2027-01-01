@@ -4,15 +4,18 @@ import {
   CGA_IRGB_16,
   CGA_PALETTE_OPTIONS,
   engineRegistry,
+  PATTERN_BITMAP_OPTIONS,
   type BayerMatrixSize,
   type BlockCharacterSet,
   type CgaPalettePreset,
   type ChromaSubsamplingMode,
+  type ClusterMatrixSize,
   type EgaPaletteMode,
   type EngineConfigMap,
   type EngineId,
   type HalftoneColorMode,
   type LedDiodeShape,
+  type PatternBitmapMode,
   type PhosphorMaskLayout,
   type RenderGridOutput,
   type ScanlineTint,
@@ -132,6 +135,78 @@ const CGA_SHORT_LABELS: Record<CgaPalettePreset, string> = {
 function signedLabel(n: number): string {
   return n > 0 ? `+${n}` : `${n}`;
 }
+
+const PatternMiniGlyph: React.FC<{ mode: PatternBitmapMode }> = ({ mode }) => {
+  switch (mode) {
+    case 'line-screen':
+      return (
+        <svg viewBox="0 0 16 16" className="w-3.5 h-3.5 shrink-0" aria-hidden="true">
+          <path d="M2 3.5h12M2 8h12M2 12.5h12" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+        </svg>
+      );
+    case 'wave-line':
+      return (
+        <svg viewBox="0 0 16 16" className="w-3.5 h-3.5 shrink-0" fill="none" aria-hidden="true">
+          <path d="M1.5 5.5c2-2 4.5-2 6.5 0s4.5 2 6.5 0M1.5 11c2-2 4.5-2 6.5 0s4.5 2 6.5 0" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      );
+    case 'concentric':
+      return (
+        <svg viewBox="0 0 16 16" className="w-3.5 h-3.5 shrink-0" fill="none" aria-hidden="true">
+          <circle cx="8" cy="8" r="2.2" stroke="currentColor" strokeWidth="1.4" />
+          <circle cx="8" cy="8" r="5.6" stroke="currentColor" strokeWidth="1.4" />
+        </svg>
+      );
+    case 'plus-cross':
+      return (
+        <svg viewBox="0 0 16 16" className="w-3.5 h-3.5 shrink-0" aria-hidden="true">
+          <path d="M4.5 2.5v4M2.5 4.5h4M11.5 9.5v4M9.5 11.5h4M11.5 2.5v4M9.5 4.5h4M4.5 9.5v4M2.5 11.5h4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="square" />
+        </svg>
+      );
+    case 'hollow-ring':
+      return (
+        <svg viewBox="0 0 16 16" className="w-3.5 h-3.5 shrink-0" fill="none" aria-hidden="true">
+          <circle cx="5" cy="5" r="2.3" stroke="currentColor" strokeWidth="1.35" />
+          <circle cx="11" cy="5" r="2.3" stroke="currentColor" strokeWidth="1.35" />
+          <circle cx="5" cy="11" r="2.3" stroke="currentColor" strokeWidth="1.35" />
+          <circle cx="11" cy="11" r="2.3" stroke="currentColor" strokeWidth="1.35" />
+        </svg>
+      );
+    case 'diamond-star':
+      return (
+        <svg viewBox="0 0 16 16" className="w-3.5 h-3.5 shrink-0" aria-hidden="true">
+          <path d="M8 1.5Q9.4 6.6 14.5 8Q9.4 9.4 8 14.5Q6.6 9.4 1.5 8Q6.6 6.6 8 1.5Z" fill="currentColor" />
+        </svg>
+      );
+    case 'cluster-dot':
+      return (
+        <svg viewBox="0 0 16 16" className="w-3.5 h-3.5 shrink-0" aria-hidden="true">
+          <circle cx="5" cy="5" r="2.4" fill="currentColor" />
+          <circle cx="11.2" cy="11.2" r="2.4" fill="currentColor" />
+          <circle cx="11.2" cy="4.8" r="1.15" fill="currentColor" opacity="0.7" />
+          <circle cx="4.8" cy="11.2" r="1.15" fill="currentColor" opacity="0.7" />
+        </svg>
+      );
+    case 'basketweave':
+      return (
+        <svg viewBox="0 0 16 16" className="w-3.5 h-3.5 shrink-0" aria-hidden="true">
+          <path d="M2 3.5h5M2 6h5M9 10h5M9 12.5h5M10.5 2v5M13 2v5M3.5 9v5M6 9v5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="square" />
+        </svg>
+      );
+    case 'chevron':
+      return (
+        <svg viewBox="0 0 16 16" className="w-3.5 h-3.5 shrink-0" fill="none" aria-hidden="true">
+          <path d="M1.5 6.5L5 3.5l3.5 3L12 3.5l2.5 2.5M1.5 12L5 9l3.5 3L12 9l2.5 2.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" strokeLinejoin="miter" />
+        </svg>
+      );
+    case 'hex-lattice':
+      return (
+        <svg viewBox="0 0 16 16" className="w-3.5 h-3.5 shrink-0" fill="none" aria-hidden="true">
+          <polygon points="8,1.8 13.4,4.9 13.4,11.1 8,14.2 2.6,11.1 2.6,4.9" stroke="currentColor" strokeWidth="1.4" />
+        </svg>
+      );
+  }
+};
 
 export const EngineControlsSection: React.FC<EngineControlsSectionProps> = ({
   state,
@@ -287,6 +362,257 @@ export const EngineControlsSection: React.FC<EngineControlsSectionProps> = ({
               label="Invert 4-Tone Ramp"
               checked={cfg.invert}
               onChange={(invert) => onUpdateEngineConfig('2bit', { invert })}
+            />
+          </div>
+        );
+      })()}
+
+      {/* 2B. PATTERN BITMAP (10 DISTINCT PROCEDURAL & MATRIX BITMAP SCREENS) */}
+      {activeId === 'pattern-bitmap' && (() => {
+        const cfg = state.engines['pattern-bitmap'];
+        const activePatternMeta =
+          PATTERN_BITMAP_OPTIONS.find((opt) => opt.id === cfg.pattern) ?? PATTERN_BITMAP_OPTIONS[0];
+        return (
+          <div className="space-y-3.5" data-testid="controls-pattern-bitmap">
+            {/* 10-Pattern Instant Visual Selector Grid */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-[12px]">
+                <span className="text-slate-300 font-medium">Bitmap Pattern</span>
+                <span className="text-[11px] font-mono-code text-slate-400">
+                  {activePatternMeta.label}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {PATTERN_BITMAP_OPTIONS.map((opt) => {
+                  const active = cfg.pattern === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      data-testid={`pattern-mode-${opt.id}`}
+                      aria-pressed={active}
+                      onClick={() => onUpdateEngineConfig('pattern-bitmap', { pattern: opt.id })}
+                      className={`h-8 px-2.5 rounded-lg border text-[11.5px] font-medium flex items-center gap-2 text-left transition-colors cursor-pointer min-w-0 ${
+                        active
+                          ? 'bg-[#6EA8FE]/20 text-white border-[#6EA8FE]/50'
+                          : 'bg-white/[0.03] text-slate-300 border-white/[0.08] hover:bg-white/[0.07] hover:text-white'
+                      }`}
+                    >
+                      <span className={active ? 'text-[#87BAFF]' : 'text-slate-400'}>
+                        <PatternMiniGlyph mode={opt.id} />
+                      </span>
+                      <span className="truncate">{opt.shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Crisp 1-Bit Edge vs Smooth Anti-Aliased Rendering Mode */}
+            <div className="space-y-1.5">
+              <span className="text-[12px] text-slate-300 font-medium block">Edge Rendering</span>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  data-testid="pattern-edge-crisp"
+                  aria-pressed={cfg.crispEdges}
+                  onClick={() => onUpdateEngineConfig('pattern-bitmap', { crispEdges: true })}
+                  className={`h-8 rounded-lg border text-[11.5px] font-medium transition-colors cursor-pointer ${
+                    cfg.crispEdges
+                      ? 'bg-[#6EA8FE]/20 text-white border-[#6EA8FE]/50'
+                      : 'bg-white/[0.03] text-slate-300 border-white/[0.08] hover:bg-white/[0.07]'
+                  }`}
+                >
+                  Crisp 1-Bit
+                </button>
+                <button
+                  type="button"
+                  data-testid="pattern-edge-smooth"
+                  aria-pressed={!cfg.crispEdges}
+                  onClick={() => onUpdateEngineConfig('pattern-bitmap', { crispEdges: false })}
+                  className={`h-8 rounded-lg border text-[11.5px] font-medium transition-colors cursor-pointer ${
+                    !cfg.crispEdges
+                      ? 'bg-[#6EA8FE]/20 text-white border-[#6EA8FE]/50'
+                      : 'bg-white/[0.03] text-slate-300 border-white/[0.08] hover:bg-white/[0.07]'
+                  }`}
+                >
+                  Smooth AA
+                </button>
+              </div>
+            </div>
+
+            {/* Cluster Matrix Size (Clustered Dot only) */}
+            {activePatternMeta.supportsClusterSize && (
+              <div className="space-y-1.5">
+                <span className="text-[12px] text-slate-300 font-medium block">
+                  Cluster Matrix Size
+                </span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {([4, 8] as const).map((sz: ClusterMatrixSize) => {
+                    const active = cfg.clusterSize === sz;
+                    return (
+                      <button
+                        key={sz}
+                        type="button"
+                        data-testid={`pattern-cluster-${sz}`}
+                        aria-pressed={active}
+                        onClick={() =>
+                          onUpdateEngineConfig('pattern-bitmap', { clusterSize: sz })
+                        }
+                        className={`h-8 rounded-lg border text-[11.5px] font-mono-code font-medium transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#6EA8FE]/20 text-white border-[#6EA8FE]/50'
+                            : 'bg-white/[0.03] text-slate-300 border-white/[0.08] hover:bg-white/[0.07]'
+                        }`}
+                      >
+                        {sz}×{sz} {sz === 4 ? '(16 tones)' : '(64 tones)'}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <StudioSliderRow
+              id="pattern-scale"
+              label="Pattern Scale / Spacing"
+              valueLabel={`${cfg.scale.toFixed(2)}×`}
+              min={50}
+              max={250}
+              step={5}
+              value={Math.round(cfg.scale * 100)}
+              onChange={(v) => onUpdateEngineConfig('pattern-bitmap', { scale: v / 100 })}
+            />
+
+            {activePatternMeta.supportsAngle && (
+              <StudioSliderRow
+                id="pattern-angle"
+                label="Pattern Angle"
+                valueLabel={`${cfg.angle}°`}
+                min={0}
+                max={180}
+                step={5}
+                value={cfg.angle}
+                onChange={(angle) => onUpdateEngineConfig('pattern-bitmap', { angle })}
+              />
+            )}
+
+            {activePatternMeta.supportsWave && (
+              <>
+                <StudioSliderRow
+                  id="pattern-wave-freq"
+                  label={cfg.pattern === 'chevron' ? 'Zigzag Frequency' : 'Wave Frequency'}
+                  valueLabel={`${cfg.waveFrequency.toFixed(2)}×`}
+                  min={50}
+                  max={400}
+                  step={5}
+                  value={Math.round(cfg.waveFrequency * 100)}
+                  onChange={(v) =>
+                    onUpdateEngineConfig('pattern-bitmap', { waveFrequency: v / 100 })
+                  }
+                />
+                <StudioSliderRow
+                  id="pattern-wave-amp"
+                  label={cfg.pattern === 'chevron' ? 'Zigzag Amplitude' : 'Wave Amplitude'}
+                  valueLabel={`${Math.round(cfg.waveAmplitude * 100)}%`}
+                  min={5}
+                  max={100}
+                  step={5}
+                  value={Math.round(cfg.waveAmplitude * 100)}
+                  onChange={(v) =>
+                    onUpdateEngineConfig('pattern-bitmap', { waveAmplitude: v / 100 })
+                  }
+                />
+              </>
+            )}
+
+            {activePatternMeta.supportsFocalCenter && (
+              <>
+                <StudioSliderRow
+                  id="pattern-center-x"
+                  label="Focal Center X"
+                  valueLabel={`${cfg.centerX}%`}
+                  min={0}
+                  max={100}
+                  value={cfg.centerX}
+                  onChange={(centerX) => onUpdateEngineConfig('pattern-bitmap', { centerX })}
+                />
+                <StudioSliderRow
+                  id="pattern-center-y"
+                  label="Focal Center Y"
+                  valueLabel={`${cfg.centerY}%`}
+                  min={0}
+                  max={100}
+                  value={cfg.centerY}
+                  onChange={(centerY) => onUpdateEngineConfig('pattern-bitmap', { centerY })}
+                />
+              </>
+            )}
+
+            {activePatternMeta.supportsStrokeRange && (
+              <>
+                <StudioSliderRow
+                  id="pattern-min-stroke"
+                  label="Min Stroke Weight"
+                  valueLabel={`${Math.round(cfg.minStroke * 100)}%`}
+                  min={0}
+                  max={45}
+                  step={1}
+                  value={Math.round(cfg.minStroke * 100)}
+                  onChange={(v) => onUpdateEngineConfig('pattern-bitmap', { minStroke: v / 100 })}
+                />
+                <StudioSliderRow
+                  id="pattern-max-stroke"
+                  label="Max Stroke Weight"
+                  valueLabel={`${Math.round(cfg.maxStroke * 100)}%`}
+                  min={35}
+                  max={100}
+                  step={1}
+                  value={Math.round(cfg.maxStroke * 100)}
+                  onChange={(v) => onUpdateEngineConfig('pattern-bitmap', { maxStroke: v / 100 })}
+                />
+              </>
+            )}
+
+            <StudioSliderRow
+              id="pattern-contrast"
+              label="Contrast"
+              valueLabel={signedLabel(cfg.contrast)}
+              min={-100}
+              max={100}
+              value={cfg.contrast}
+              onChange={(contrast) => onUpdateEngineConfig('pattern-bitmap', { contrast })}
+            />
+
+            <StudioSliderRow
+              id="pattern-gamma"
+              label="Tone Gamma"
+              valueLabel={cfg.gamma.toFixed(2)}
+              min={40}
+              max={240}
+              step={5}
+              value={Math.round(cfg.gamma * 100)}
+              onChange={(v) => onUpdateEngineConfig('pattern-bitmap', { gamma: v / 100 })}
+            />
+
+            <StudioSliderRow
+              id="pattern-bias"
+              label="Threshold Bias"
+              valueLabel={signedLabel(cfg.thresholdBias)}
+              min={-50}
+              max={50}
+              value={cfg.thresholdBias}
+              onChange={(thresholdBias) =>
+                onUpdateEngineConfig('pattern-bitmap', { thresholdBias })
+              }
+            />
+
+            <StudioToggleRow
+              id="pattern-invert"
+              label="Invert Tone"
+              hint="Swaps ink and paper polarity instantly"
+              checked={cfg.invert}
+              onChange={(invert) => onUpdateEngineConfig('pattern-bitmap', { invert })}
             />
           </div>
         );

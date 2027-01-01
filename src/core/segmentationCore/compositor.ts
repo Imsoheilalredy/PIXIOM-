@@ -288,9 +288,25 @@ export function filterRenderOutputByMask(
     } else if (p.type === 'rect') {
       px = p.x + p.width * 0.5;
       py = p.y + p.height * 0.5;
-    } else {
+    } else if (p.type === 'line') {
       px = (p.x1 + p.x2) * 0.5;
       py = (p.y1 + p.y2) * 0.5;
+    } else if (p.type === 'polygon') {
+      const pts = p.points;
+      const vCount = Math.floor(pts.length / 2);
+      if (vCount > 0) {
+        let sx = 0;
+        let sy = 0;
+        for (let k = 0; k < pts.length; k += 2) {
+          sx += pts[k];
+          sy += pts[k + 1];
+        }
+        px = sx / vCount;
+        py = sy / vCount;
+      }
+    } else {
+      px = p.anchorX;
+      py = p.anchorY;
     }
     const mAlpha = sampleMaskAlpha(mask, px * scaleX, py * scaleY);
     if (keepAlpha(mAlpha)) {

@@ -8,10 +8,11 @@ export type EngineFamilyId =
   | 'display'
   | 'experimental';
 
-/** All 18 rendering engines implemented across all 5 families (Stage 2D complete) */
+/** All 19 rendering engines implemented across all 5 families */
 export type EngineId =
   | 'one-bit'
   | '2bit'
+  | 'pattern-bitmap'
   | 'cga'
   | 'ega'
   | 'floyd-steinberg'
@@ -44,6 +45,53 @@ export interface TwoBitConfig {
   brightness: number;
   contrast: number;
   invert: boolean;
+}
+
+export type PatternBitmapMode =
+  | 'line-screen'
+  | 'wave-line'
+  | 'concentric'
+  | 'plus-cross'
+  | 'hollow-ring'
+  | 'diamond-star'
+  | 'cluster-dot'
+  | 'basketweave'
+  | 'chevron'
+  | 'hex-lattice';
+
+export type ClusterMatrixSize = 4 | 8;
+
+export interface PatternBitmapConfig {
+  /** Selected procedural / matrix bitmap pattern */
+  pattern: PatternBitmapMode;
+  /** Pattern scale / spacing multiplier relative to grid cell size [0.5..2.5] */
+  scale: number;
+  /** Orientation angle in degrees [0..180] for directional patterns */
+  angle: number;
+  /** Pre-pattern tonal contrast [-100..100] */
+  contrast: number;
+  /** Tone gamma curve [0.4..2.4] */
+  gamma: number;
+  /** Threshold / tonal density bias [-50..50] */
+  thresholdBias: number;
+  /** Minimum stroke / feature weight ratio [0.0..0.45] */
+  minStroke: number;
+  /** Maximum stroke / feature weight ratio [0.35..1.0] */
+  maxStroke: number;
+  /** Wave / chevron frequency multiplier [0.5..4.0] */
+  waveFrequency: number;
+  /** Wave / chevron amplitude ratio [0.05..1.0] */
+  waveAmplitude: number;
+  /** Concentric focal point X percentage [0..100] */
+  centerX: number;
+  /** Concentric focal point Y percentage [0..100] */
+  centerY: number;
+  /** Clustered-dot ordered dither matrix dimension (4x4 or 8x8) */
+  clusterSize: ClusterMatrixSize;
+  /** Invert ink vs paper polarity */
+  invert: boolean;
+  /** Crisp 1-Bit pixel-snapped edges vs Smooth Anti-Aliased editorial curves */
+  crispEdges: boolean;
 }
 
 export type CgaPalettePreset =
@@ -230,6 +278,7 @@ export interface LowResConfig {
 export interface EngineConfigMap {
   'one-bit': OneBitConfig;
   '2bit': TwoBitConfig;
+  'pattern-bitmap': PatternBitmapConfig;
   cga: CgaConfig;
   ega: EgaConfig;
   'floyd-steinberg': FloydSteinbergConfig;
@@ -270,6 +319,8 @@ export type VectorPrimitive =
       readonly cy: number;
       readonly r: number;
       readonly fill: string;
+      readonly stroke?: string;
+      readonly strokeWidth?: number;
       readonly opacity?: number;
     }
   | {
@@ -291,6 +342,31 @@ export type VectorPrimitive =
       readonly y2: number;
       readonly strokeWidth: number;
       readonly stroke: string;
+      readonly lineCap?: 'round' | 'butt' | 'square';
+      readonly opacity?: number;
+    }
+  | {
+      readonly type: 'polygon';
+      /** Flat vertex list [x0, y0, x1, y1, ...] */
+      readonly points: readonly number[];
+      readonly fill: string;
+      readonly stroke?: string;
+      readonly strokeWidth?: number;
+      readonly lineJoin?: 'round' | 'miter' | 'bevel';
+      readonly opacity?: number;
+    }
+  | {
+      readonly type: 'path';
+      /** Compact SVG path data string (M/L/Q/Z) */
+      readonly d: string;
+      /** Geometric center anchor for segmentation mask filtering */
+      readonly anchorX: number;
+      readonly anchorY: number;
+      readonly fill?: string;
+      readonly stroke?: string;
+      readonly strokeWidth?: number;
+      readonly lineCap?: 'round' | 'butt' | 'square';
+      readonly lineJoin?: 'round' | 'miter' | 'bevel';
       readonly opacity?: number;
     };
 
@@ -334,6 +410,7 @@ export interface RenderVectorOutput {
     readonly height: number;
   }[];
   readonly showCellBorders?: boolean;
+  readonly crispEdges?: boolean;
   readonly backgroundColor: string;
   readonly primitives: readonly VectorPrimitive[];
   readonly primitiveCount: number;

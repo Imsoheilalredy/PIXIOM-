@@ -370,11 +370,58 @@ function flushVectorLayer(
 ): { elementCount: number; groupCount: number } {
   const { precision, optimizeMerge } = options;
 
-  // Separate mergeable axis-aligned sharp opaque rects from general primitives so RLE merging applies to low-res & block-character
+  // Separate mergeable axis-aligned sharp opaque rects from general primitives so RLE merging applies cleanly
   const plainRects: ColorRect[] = [];
-  const circleGroups = new Map<string, { fill: string; opacity?: string; items: Extract<VectorPrimitive, { type: 'circle' }>[] }>();
-  const styledRectGroups = new Map<string, { fill: string; opacity?: string; items: Extract<VectorPrimitive, { type: 'rect' }>[] }>();
-  const lineGroups = new Map<string, { stroke: string; strokeWidth: string; opacity?: string; items: Extract<VectorPrimitive, { type: 'line' }>[] }>();
+  const circleGroups = new Map<
+    string,
+    { fill: string; opacity?: string; items: Extract<VectorPrimitive, { type: 'circle' }>[] }
+  >();
+  const ringCircleGroups = new Map<
+    string,
+    {
+      stroke: string;
+      strokeWidth: string;
+      opacity?: string;
+      items: Extract<VectorPrimitive, { type: 'circle' }>[];
+    }
+  >();
+  const styledRectGroups = new Map<
+    string,
+    { fill: string; opacity?: string; items: Extract<VectorPrimitive, { type: 'rect' }>[] }
+  >();
+  const lineGroups = new Map<
+    string,
+    {
+      stroke: string;
+      strokeWidth: string;
+      lineCap: 'round' | 'butt' | 'square';
+      opacity?: string;
+      items: Extract<VectorPrimitive, { type: 'line' }>[];
+    }
+  >();
+  const polygonGroups = new Map<
+    string,
+    {
+      fill: string;
+      stroke?: string;
+      strokeWidth?: string;
+      lineJoin: 'round' | 'miter' | 'bevel';
+      opacity?: string;
+      items: Extract<VectorPrimitive, { type: 'polygon' }>[];
+    }
+  >();
+  const pathGroups = new Map<
+    string,
+    {
+      fill: string;
+      stroke?: string;
+      strokeWidth?: string;
+      lineCap: 'round' | 'butt' | 'square';
+      lineJoin: 'round' | 'miter' | 'bevel';
+      opacity?: string;
+      items: Extract<VectorPrimitive, { type: 'path' }>[];
+    }
+  >();
 
   for (let i = 0; i < layer.length; i++) {
     const p = layer[i];
@@ -382,20 +429,57 @@ function flushVectorLayer(
     const opStr = opNum < 0.995 ? formatSvgNumber(opNum, 'high') : undefined;
 
     if (p.type === 'circle') {
-      const key = opStr ? `${p.fill}|${opStr}` : p.fill;
-      let grp = circleGroups.get(key);
-      if (!grp) {
-        grp = { fill: p.fill, opacity: opStr, items: [] };
-        circleGroups.set(key, grp);
+      if (p.fill === 'none' && p.stroke && (p.strokeWidth ?? 0) > 0) {
+        const sw = formatSvgNumber(p.strokeWidth ?? 1, precision);
+        const key = `${p.stroke}|${sw}|${opStr ?? ''}`;
+        let grp = ringCircleGroups.get(key);
+        if (!grp) {
+          grp = { stroke: p.stroke, strokeWidth: sw, opacity: opStr, items: [] };
+          ringCircleGroups.set(key, grp);
+        }
+        grp.items.push(p);
+      } else {
+        const key = opStr ? `${p.fill}|${opStr}` : p.fill;
+        let grp = circleGroups.get(key);
+        if (!grp) {
+          grp = { fill: p.fill, opacity: opStr, items: [] };
+          circleGroups.set(key, grp);
+        }
+        grp.items.push(p);
       }
-      grp.items.push(p);
     } else if (p.type === 'line') {
       const sw = formatSvgNumber(p.strokeWidth, precision);
-      const key = `${p.stroke}|${sw}|${opStr ?? ''}`;
+      const lineCap = p.lineCap ?? 'round';
+      const key = `${p.stroke}|${sw}|${lineCap}|${opStr ?? ''}`;
       let grp = lineGroups.get(key);
       if (!grp) {
-        grp = { stroke: p.stroke, strokeWidth: sw, opacity: opStr, items: [] };
+        grp = { stroke: p.stroke, strokeWidth: sw, lineCap, opacity: opStr, items: [] };
         lineGroups.set(key, grp);
+      }
+      grp.items.push(p);
+    } else if (p.type === 'polygon') {
+      const fill = p.fill || 'none';
+      const stroke = p.stroke && (p.strokeWidth ?? 0) > 0 ? p.stroke : undefined;
+      const sw = stroke ? formatSvgNumber(p.strokeWidth ?? 1, precision) : undefined;
+      const lineJoin = p.lineJoin ?? 'miter';
+      const key = `${fill}|${stroke ?? ''}|${sw ?? ''}|${lineJoin}|${opStr ?? ''}`;
+      let grp = polygonGroups.get(key);
+      if (!grp) {
+        grp = { fill, stroke, strokeWidth: sw, lineJoin, opacity: opStr, items: [] };
+        polygonGroups.set(key, grp);
+      }
+      grp.items.push(p);
+    } else if (p.type === 'path') {
+      const fill = p.fill && p.fill !== 'none' ? p.fill : 'none';
+      const stroke = p.stroke && (p.strokeWidth ?? 0) > 0 ? p.stroke : undefined;
+      const sw = stroke ? formatSvgNumber(p.strokeWidth ?? 1, precision) : undefined;
+      const lineCap = p.lineCap ?? 'round';
+      const lineJoin = p.lineJoin ?? 'round';
+      const key = `${fill}|${stroke ?? ''}|${sw ?? ''}|${lineCap}|${lineJoin}|${opStr ?? ''}`;
+      let grp = pathGroups.get(key);
+      if (!grp) {
+        grp = { fill, stroke, strokeWidth: sw, lineCap, lineJoin, opacity: opStr, items: [] };
+        pathGroups.set(key, grp);
       }
       grp.items.push(p);
     } else {
@@ -474,17 +558,78 @@ function flushVectorLayer(
     parts.push('</g>');
   }
 
+  for (const grp of ringCircleGroups.values()) {
+    groupCount++;
+    const opAttr = grp.opacity ? ` stroke-opacity="${grp.opacity}"` : '';
+    parts.push(
+      `<g fill="none" stroke="${escapeXmlAttr(grp.stroke)}" stroke-width="${grp.strokeWidth}"${opAttr}>`
+    );
+    for (let i = 0; i < grp.items.length; i++) {
+      const c = grp.items[i];
+      parts.push(
+        `<circle cx="${formatSvgNumber(c.cx, precision)}" cy="${formatSvgNumber(c.cy, precision)}" r="${formatSvgNumber(c.r, precision)}"/>`
+      );
+      elementCount++;
+    }
+    parts.push('</g>');
+  }
+
   for (const grp of lineGroups.values()) {
     groupCount++;
     const opAttr = grp.opacity ? ` stroke-opacity="${grp.opacity}"` : '';
     parts.push(
-      `<g fill="none" stroke="${escapeXmlAttr(grp.stroke)}" stroke-width="${grp.strokeWidth}" stroke-linecap="round"${opAttr}>`
+      `<g fill="none" stroke="${escapeXmlAttr(grp.stroke)}" stroke-width="${grp.strokeWidth}" stroke-linecap="${grp.lineCap}"${opAttr}>`
     );
     for (let i = 0; i < grp.items.length; i++) {
       const l = grp.items[i];
       parts.push(
         `<line x1="${formatSvgNumber(l.x1, precision)}" y1="${formatSvgNumber(l.y1, precision)}" x2="${formatSvgNumber(l.x2, precision)}" y2="${formatSvgNumber(l.y2, precision)}"/>`
       );
+      elementCount++;
+    }
+    parts.push('</g>');
+  }
+
+  for (const grp of polygonGroups.values()) {
+    groupCount++;
+    const fillAttr = `fill="${escapeXmlAttr(grp.fill)}"`;
+    const strokeAttr = grp.stroke
+      ? ` stroke="${escapeXmlAttr(grp.stroke)}" stroke-width="${grp.strokeWidth}" stroke-linejoin="${grp.lineJoin}"`
+      : '';
+    const opAttr = grp.opacity
+      ? grp.fill !== 'none'
+        ? ` fill-opacity="${grp.opacity}"`
+        : ` stroke-opacity="${grp.opacity}"`
+      : '';
+    parts.push(`<g ${fillAttr}${strokeAttr}${opAttr}>`);
+    for (let i = 0; i < grp.items.length; i++) {
+      const poly = grp.items[i];
+      const pts: string[] = [];
+      for (let k = 0; k < poly.points.length; k += 2) {
+        pts.push(
+          `${formatSvgNumber(poly.points[k], precision)},${formatSvgNumber(poly.points[k + 1], precision)}`
+        );
+      }
+      parts.push(`<polygon points="${pts.join(' ')}"/>`);
+      elementCount++;
+    }
+    parts.push('</g>');
+  }
+
+  for (const grp of pathGroups.values()) {
+    groupCount++;
+    const fillAttr = `fill="${escapeXmlAttr(grp.fill)}"`;
+    const strokeAttr = grp.stroke
+      ? ` stroke="${escapeXmlAttr(grp.stroke)}" stroke-width="${grp.strokeWidth}" stroke-linecap="${grp.lineCap}" stroke-linejoin="${grp.lineJoin}"`
+      : '';
+    const opAttr = grp.opacity
+      ? grp.fill !== 'none'
+        ? ` fill-opacity="${grp.opacity}"`
+        : ` stroke-opacity="${grp.opacity}"`
+      : '';
+    parts.push(`<g ${fillAttr}${strokeAttr}${opAttr}>`);
+    for (let i = 0; i < grp.items.length; i++) {
+      parts.push(`<path d="${escapeXmlAttr(grp.items[i].d)}"/>`);
       elementCount++;
     }
     parts.push('</g>');
@@ -597,9 +742,10 @@ export function generateVectorSvg(
       ? Math.max(1, output.sourceHeight)
       : Math.max(1, Math.round(workingHeight));
 
-  const shapeRendering = CRISP_EDGE_ENGINES.has(output.engineId)
-    ? 'crispEdges'
-    : 'geometricPrecision';
+  const shapeRendering =
+    (output.kind === 'vector' && output.crispEdges) || CRISP_EDGE_ENGINES.has(output.engineId)
+      ? 'crispEdges'
+      : 'geometricPrecision';
 
   const wAttr = formatSvgNumber(viewW, options.precision);
   const hAttr = formatSvgNumber(viewH, options.precision);

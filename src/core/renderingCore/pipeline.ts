@@ -73,6 +73,7 @@ function paintVectorOutputToCanvas(
   const scaleY = safeH / Math.max(1, output.sourceHeight);
 
   dstCtx.save();
+  dstCtx.imageSmoothingEnabled = !output.crispEdges;
   dstCtx.fillStyle = output.backgroundColor;
   dstCtx.fillRect(0, 0, safeW, safeH);
 
@@ -97,6 +98,35 @@ function paintVectorOutputToCanvas(
 
     if (p.type === 'circle') {
       const fill = p.fill;
+      const stroke = p.stroke;
+      const strokeWidth = p.strokeWidth ?? 0;
+      const isHollow = fill === 'none' && Boolean(stroke) && strokeWidth > 0;
+
+      if (isHollow && stroke) {
+        dstCtx.strokeStyle = stroke;
+        dstCtx.lineWidth = strokeWidth;
+        dstCtx.beginPath();
+        let batched = 0;
+        while (i < len && batched < 2048) {
+          const cur = primitives[i];
+          if (
+            cur.type !== 'circle' ||
+            cur.fill !== 'none' ||
+            cur.stroke !== stroke ||
+            (cur.strokeWidth ?? 0) !== strokeWidth ||
+            Math.abs((cur.opacity ?? 1) - alpha) > 0.002
+          ) {
+            break;
+          }
+          dstCtx.moveTo(cur.cx + cur.r, cur.cy);
+          dstCtx.arc(cur.cx, cur.cy, cur.r, 0, Math.PI * 2);
+          i++;
+          batched++;
+        }
+        dstCtx.stroke();
+        continue;
+      }
+
       dstCtx.fillStyle = fill;
       dstCtx.beginPath();
       let batched = 0;
@@ -105,6 +135,7 @@ function paintVectorOutputToCanvas(
         if (
           cur.type !== 'circle' ||
           cur.fill !== fill ||
+          Boolean(cur.stroke) ||
           Math.abs((cur.opacity ?? 1) - alpha) > 0.002
         ) {
           break;
@@ -121,9 +152,10 @@ function paintVectorOutputToCanvas(
     if (p.type === 'line') {
       const stroke = p.stroke;
       const strokeWidth = p.strokeWidth;
+      const lineCap = p.lineCap ?? 'round';
       dstCtx.strokeStyle = stroke;
       dstCtx.lineWidth = strokeWidth;
-      dstCtx.lineCap = 'round';
+      dstCtx.lineCap = lineCap;
       dstCtx.beginPath();
       let batched = 0;
       while (i < len && batched < 2048) {
@@ -132,6 +164,7 @@ function paintVectorOutputToCanvas(
           cur.type !== 'line' ||
           cur.stroke !== stroke ||
           cur.strokeWidth !== strokeWidth ||
+          (cur.lineCap ?? 'round') !== lineCap ||
           Math.abs((cur.opacity ?? 1) - alpha) > 0.002
         ) {
           break;
@@ -142,6 +175,96 @@ function paintVectorOutputToCanvas(
         batched++;
       }
       dstCtx.stroke();
+      continue;
+    }
+
+    if (p.type === 'polygon') {
+      const fill = p.fill;
+      const stroke = p.stroke;
+      const strokeWidth = p.strokeWidth ?? 0;
+      const lineJoin = p.lineJoin ?? 'miter';
+      const hasFill = fill !== 'none' && fill !== '';
+      const hasStroke = Boolean(stroke) && strokeWidth > 0;
+
+      if (hasFill) dstCtx.fillStyle = fill;
+      if (hasStroke && stroke) {
+        dstCtx.strokeStyle = stroke;
+        dstCtx.lineWidth = strokeWidth;
+        dstCtx.lineJoin = lineJoin;
+      }
+
+      dstCtx.beginPath();
+      let batched = 0;
+      while (i < len && batched < 2048) {
+        const cur = primitives[i];
+        if (
+          cur.type !== 'polygon' ||
+          cur.fill !== fill ||
+          cur.stroke !== stroke ||
+          (cur.strokeWidth ?? 0) !== strokeWidth ||
+          (cur.lineJoin ?? 'miter') !== lineJoin ||
+          Math.abs((cur.opacity ?? 1) - alpha) > 0.002
+        ) {
+          break;
+        }
+        const pts = cur.points;
+        if (pts.length >= 6) {
+          dstCtx.moveTo(pts[0], pts[1]);
+          for (let k = 2; k < pts.length; k += 2) {
+            dstCtx.lineTo(pts[k], pts[k + 1]);
+          }
+          dstCtx.closePath();
+        }
+        i++;
+        batched++;
+      }
+      if (hasFill) dstCtx.fill();
+      if (hasStroke) dstCtx.stroke();
+      continue;
+    }
+
+    if (p.type === 'path') {
+      const fill = p.fill;
+      const stroke = p.stroke;
+      const strokeWidth = p.strokeWidth ?? 0;
+      const lineCap = p.lineCap ?? 'round';
+      const lineJoin = p.lineJoin ?? 'round';
+      const hasFill = Boolean(fill) && fill !== 'none';
+      const hasStroke = Boolean(stroke) && strokeWidth > 0;
+
+      if (hasFill && fill) dstCtx.fillStyle = fill;
+      if (hasStroke && stroke) {
+        dstCtx.strokeStyle = stroke;
+        dstCtx.lineWidth = strokeWidth;
+        dstCtx.lineCap = lineCap;
+        dstCtx.lineJoin = lineJoin;
+      }
+
+      if (typeof Path2D !== 'undefined') {
+        const combined = new Path2D();
+        let batched = 0;
+        while (i < len && batched < 1024) {
+          const cur = primitives[i];
+          if (
+            cur.type !== 'path' ||
+            cur.fill !== fill ||
+            cur.stroke !== stroke ||
+            (cur.strokeWidth ?? 0) !== strokeWidth ||
+            (cur.lineCap ?? 'round') !== lineCap ||
+            (cur.lineJoin ?? 'round') !== lineJoin ||
+            Math.abs((cur.opacity ?? 1) - alpha) > 0.002
+          ) {
+            break;
+          }
+          combined.addPath(new Path2D(cur.d));
+          i++;
+          batched++;
+        }
+        if (hasFill) dstCtx.fill(combined);
+        if (hasStroke) dstCtx.stroke(combined);
+      } else {
+        i++;
+      }
       continue;
     }
 

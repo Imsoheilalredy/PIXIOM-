@@ -155,6 +155,14 @@ function runTypedRenderingPipeline(
       return executeRenderingPipeline(buffer, structureConfig, colorConfig, 'one-bit', engines['one-bit']);
     case '2bit':
       return executeRenderingPipeline(buffer, structureConfig, colorConfig, '2bit', engines['2bit']);
+    case 'pattern-bitmap':
+      return executeRenderingPipeline(
+        buffer,
+        structureConfig,
+        colorConfig,
+        'pattern-bitmap',
+        engines['pattern-bitmap']
+      );
     case 'cga':
       return executeRenderingPipeline(buffer, structureConfig, colorConfig, 'cga', engines.cga);
     case 'ega':

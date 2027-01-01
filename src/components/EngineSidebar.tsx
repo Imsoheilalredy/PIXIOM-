@@ -17,6 +17,7 @@ import {
   LayoutGrid,
   Monitor,
   Printer,
+  Shapes,
   Square,
 } from 'lucide-react';
 import { engineRegistry, type EngineId } from '../core/renderingCore';
@@ -31,6 +32,7 @@ export interface EngineSidebarProps {
 const ENGINE_ICONS: Record<EngineId, React.ReactNode> = {
   'one-bit': <Binary className="w-4 h-4" />,
   '2bit': <Contrast className="w-4 h-4" />,
+  'pattern-bitmap': <Shapes className="w-4 h-4" />,
   cga: <Monitor className="w-4 h-4" />,
   ega: <Layers className="w-4 h-4" />,
   'floyd-steinberg': <Grid3X3 className="w-4 h-4" />,

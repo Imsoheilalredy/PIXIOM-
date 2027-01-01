@@ -3,6 +3,9 @@ export type {
   EngineId,
   OneBitConfig,
   TwoBitConfig,
+  PatternBitmapMode,
+  ClusterMatrixSize,
+  PatternBitmapConfig,
   CgaPalettePreset,
   CgaConfig,
   EgaPaletteMode,
@@ -42,6 +45,14 @@ export type {
 
 export { oneBitEngine, computeOtsuThreshold } from './engines/oneBitEngine';
 export { twoBitEngine } from './engines/twoBitEngine';
+export {
+  patternBitmapEngine,
+  PATTERN_BITMAP_OPTIONS,
+  CLUSTER_DOT_4X4,
+  CLUSTER_DOT_8X8,
+  BASKETWEAVE_8X8,
+  type PatternBitmapOptionMeta,
+} from './engines/patternBitmapEngine';
 export {
   cgaEngine,
   CGA_IRGB_16,

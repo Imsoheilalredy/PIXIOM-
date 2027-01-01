@@ -13,6 +13,7 @@ import {
   ledMatrixEngine,
   lowResEngine,
   oneBitEngine,
+  patternBitmapEngine,
   phosphorGridEngine,
   scanlineEngine,
   stippleEngine,
@@ -25,6 +26,7 @@ function createDefaultEngineConfigs() {
   return {
     'one-bit': oneBitEngine.createDefaultConfig(),
     '2bit': twoBitEngine.createDefaultConfig(),
+    'pattern-bitmap': patternBitmapEngine.createDefaultConfig(),
     cga: cgaEngine.createDefaultConfig(),
     ega: egaEngine.createDefaultConfig(),
     'floyd-steinberg': floydSteinbergEngine.createDefaultConfig(),

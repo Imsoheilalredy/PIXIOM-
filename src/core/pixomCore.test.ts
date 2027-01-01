@@ -72,14 +72,21 @@ import {
   ledMatrixEngine,
   lowResEngine,
   oneBitEngine,
+  PATTERN_BITMAP_OPTIONS,
+  patternBitmapEngine,
   phosphorGridEngine,
   resolveCgaHardwarePalette,
   scanlineEngine,
   stippleEngine,
   thermalPrintEngine,
   twoBitEngine,
+  type PatternBitmapMode,
 } from './renderingCore';
 import { createDefaultPixomState } from '../studio/defaults';
+import {
+  applyPresetToStudioState,
+  BUILTIN_STUDIO_PRESETS,
+} from '../studio/presets';
 import {
   createHistoryStack,
   pushHistorySnapshot,
@@ -277,14 +284,15 @@ test('Color Core supports Median Cut extraction, CIE76 Lab quantization, channel
   assert.equal(quantizeChannel(130, 3), 128);
 });
 
-test('Rendering Engine Registry exposes all 18 engines cleanly grouped across 5 families', () => {
+test('Rendering Engine Registry exposes all 19 engines cleanly grouped across 5 families', () => {
   const registered = engineRegistry.list();
-  assert.equal(registered.length, 18);
+  assert.equal(registered.length, 19);
   assert.deepEqual(
     registered.map((e) => e.id),
     [
       'one-bit',
       '2bit',
+      'pattern-bitmap',
       'cga',
       'ega',
       'floyd-steinberg',
@@ -307,7 +315,7 @@ test('Rendering Engine Registry exposes all 18 engines cleanly grouped across 5 
   const families = engineRegistry.listByFamily();
   assert.equal(families.length, 5);
   assert.equal(families[0].id, 'classic-bitmap');
-  assert.equal(families[0].engines.length, 4);
+  assert.equal(families[0].engines.length, 5);
   assert.equal(families[1].id, 'dithering');
   assert.equal(families[1].engines.length, 4);
   assert.equal(families[2].id, 'pattern');
@@ -1938,5 +1946,137 @@ test('Video Container/MIME matching, even export dimensions, and strict Image-On
   );
   assert.ok(damped.strength < 1.0 && damped.strength >= 0.65);
 });
+
+test('Pattern Bitmap engine renders all 10 distinct patterns across Regular & Adaptive Grids and emits pure vector SVG', () => {
+  assert.equal(PATTERN_BITMAP_OPTIONS.length, 10);
+
+  const src = createGradientBuffer(96, 96);
+  const regularCfg = { mode: 'regular' as const, sizingMode: 'pixelSize' as const, pixelSize: 6, targetWidth: 16 };
+  const adaptiveCfg = {
+    mode: 'adaptive' as const,
+    minCellSize: 4,
+    maxCellSize: 24,
+    detailThreshold: 14,
+    edgeSensitivity: 55,
+    showCellBorders: false,
+  };
+  const colorCfg = makeTestColorConfig({
+    mode: 'monochrome',
+    monochrome: { darkColor: '#121116', lightColor: '#F8F5EE' },
+  });
+  const baseCfg = patternBitmapEngine.createDefaultConfig();
+
+  const expectedTagByPattern: Record<PatternBitmapMode, RegExp> = {
+    'line-screen': /<line\s/,
+    'wave-line': /<path\s/,
+    concentric: /<(path|circle)\s/,
+    'plus-cross': /<line\s/,
+    'hollow-ring': /<circle\s/,
+    'diamond-star': /<(polygon|path)\s/,
+    'cluster-dot': /<rect\s/,
+    basketweave: /<rect\s/,
+    chevron: /<path\s/,
+    'hex-lattice': /<polygon\s/,
+  };
+
+  const signatures = new Set<string>();
+
+  for (const opt of PATTERN_BITMAP_OPTIONS) {
+    const regRes = executeRenderingPipeline(src, regularCfg, colorCfg, 'pattern-bitmap', {
+      ...baseCfg,
+      pattern: opt.id,
+      crispEdges: opt.id === 'diamond-star' ? true : baseCfg.crispEdges,
+    });
+    assert.equal(regRes.output.kind, 'vector', `${opt.id} must emit RenderVectorOutput on Regular Grid`);
+    assert.ok(regRes.output.primitives.length > 0, `${opt.id} must emit non-empty primitives on Regular Grid`);
+
+    const svgRes = generateVectorSvg(
+      regRes.output,
+      src.width,
+      src.height,
+      createDefaultSvgExportOptions()
+    );
+    assert.ok(!svgRes.svg.includes('<image'), `${opt.id} SVG must NEVER contain embedded raster <image>`);
+    assert.match(
+      svgRes.svg,
+      expectedTagByPattern[opt.id],
+      `${opt.id} SVG should emit genuine vector geometry`
+    );
+
+    const firstType = regRes.output.primitives[0]?.type ?? 'none';
+    signatures.add(`${firstType}:${regRes.output.primitives.length}:${svgRes.stats.elementCount}`);
+
+    // Also verify Adaptive Quadtree Grid cleanly produces primitives
+    const adapRes = executeRenderingPipeline(src, adaptiveCfg, colorCfg, 'pattern-bitmap', {
+      ...baseCfg,
+      pattern: opt.id,
+    });
+    assert.equal(adapRes.output.kind, 'vector');
+    assert.equal(adapRes.output.structureKind, 'adaptive');
+    assert.ok(adapRes.output.primitives.length > 0, `${opt.id} must emit primitives on Adaptive Grid`);
+  }
+
+  // Ensure patterns are genuinely distinct rather than duplicated code paths
+  assert.ok(signatures.size >= 8, `Expected distinct primitive signatures across 10 patterns, got ${signatures.size}`);
+
+  // Verify 4x4 vs 8x8 Clustered Dot matrices produce distinct outputs
+  const cluster4 = executeRenderingPipeline(src, regularCfg, colorCfg, 'pattern-bitmap', {
+    ...baseCfg,
+    pattern: 'cluster-dot',
+    clusterSize: 4,
+  }).output;
+  const cluster8 = executeRenderingPipeline(src, regularCfg, colorCfg, 'pattern-bitmap', {
+    ...baseCfg,
+    pattern: 'cluster-dot',
+    clusterSize: 8,
+  }).output;
+  assert.equal(cluster4.kind, 'vector');
+  assert.equal(cluster8.kind, 'vector');
+  assert.notDeepEqual(cluster4.primitives, cluster8.primitives);
+
+  // Verify Crisp 1-Bit vs Smooth AA edge mode updates SVG shape-rendering and diamond-star geometry
+  const smoothStar = executeRenderingPipeline(src, regularCfg, colorCfg, 'pattern-bitmap', {
+    ...baseCfg,
+    pattern: 'diamond-star',
+    crispEdges: false,
+  }).output;
+  assert.equal(smoothStar.kind, 'vector');
+  assert.equal(smoothStar.crispEdges, false);
+  const smoothSvg = generateVectorSvg(smoothStar, src.width, src.height, createDefaultSvgExportOptions()).svg;
+  assert.ok(smoothSvg.includes('shape-rendering="geometricPrecision"'));
+  assert.ok(smoothSvg.includes('<path '));
+});
+
+test('Studio Presets catalog exposes 41 built-in presets including all 6 Pattern Bitmap showcase presets', () => {
+  assert.equal(BUILTIN_STUDIO_PRESETS.length, 41);
+
+  const ids = new Set(BUILTIN_STUDIO_PRESETS.map((p) => p.id));
+  assert.equal(ids.size, 41, 'All 41 built-in preset IDs must be unique');
+
+  const requiredPatternPresets = [
+    'y2k-plus-grid',
+    'manga-sparkle-star',
+    'engraved-sine-portrait',
+    'radial-focus',
+    'macpaint-weave',
+    'newsprint-screentone',
+  ];
+
+  const baseState = createDefaultPixomState();
+  for (const id of requiredPatternPresets) {
+    const preset = BUILTIN_STUDIO_PRESETS.find((p) => p.id === id);
+    assert.ok(preset, `Expected Pattern Bitmap showcase preset "${id}"`);
+    assert.equal(preset.engineId, 'pattern-bitmap');
+
+    const applied = applyPresetToStudioState(
+      { ...baseState, mediaMode: 'video' },
+      preset
+    );
+    assert.equal(applied.activeEngine, 'pattern-bitmap');
+    assert.equal(applied.mediaMode, 'video', 'Applying preset must preserve Video Mode');
+    assert.equal(applied.segmentation.enabled, false, 'Applying preset must NEVER trigger segmentation');
+  }
+});
+
 
 

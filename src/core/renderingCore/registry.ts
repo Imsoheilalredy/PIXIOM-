@@ -11,6 +11,7 @@ import { halftoneSquareEngine } from './engines/halftoneSquareEngine';
 import { ledMatrixEngine } from './engines/ledMatrixEngine';
 import { lowResEngine } from './engines/lowResEngine';
 import { oneBitEngine } from './engines/oneBitEngine';
+import { patternBitmapEngine } from './engines/patternBitmapEngine';
 import { phosphorGridEngine } from './engines/phosphorGridEngine';
 import { scanlineEngine } from './engines/scanlineEngine';
 import { stippleEngine } from './engines/stippleEngine';
@@ -69,9 +70,10 @@ export class RenderingEngineRegistry {
 
 export function createDefaultEngineRegistry(): RenderingEngineRegistry {
   const registry = new RenderingEngineRegistry();
-  // Classic Bitmap family (4)
+  // Classic Bitmap family (5)
   registry.register(oneBitEngine);
   registry.register(twoBitEngine);
+  registry.register(patternBitmapEngine);
   registry.register(cgaEngine);
   registry.register(egaEngine);
   // Dithering family (4)
