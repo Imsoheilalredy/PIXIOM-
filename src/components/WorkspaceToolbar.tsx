@@ -1,5 +1,14 @@
 import React from 'react';
-import { Download, Film, Image as ImageIcon, ImagePlus, Redo2, Undo2, Video } from 'lucide-react';
+import {
+  Download,
+  Film,
+  Image as ImageIcon,
+  ImagePlus,
+  Redo2,
+  Sparkles,
+  Undo2,
+  Video,
+} from 'lucide-react';
 import type { LoadedImageAsset } from '../core/imageCore';
 import { formatDurationCompact, type LoadedVideoAsset, type StudioMediaMode } from '../core/videoCore';
 import { PixiomLogo } from './PixiomLogo';
@@ -10,11 +19,13 @@ export interface WorkspaceToolbarProps {
   videoAsset: LoadedVideoAsset | null;
   canUndo: boolean;
   canRedo: boolean;
+  hasActivePreset?: boolean;
   onSetMediaMode: (mode: StudioMediaMode) => void;
   onImportImage: () => void;
   onImportVideo: () => void;
   onUndo: () => void;
   onRedo: () => void;
+  onOpenPresets: () => void;
   onOpenExport: () => void;
 }
 
@@ -24,11 +35,13 @@ export const WorkspaceToolbar: React.FC<WorkspaceToolbarProps> = ({
   videoAsset,
   canUndo,
   canRedo,
+  hasActivePreset = false,
   onSetMediaMode,
   onImportImage,
   onImportVideo,
   onUndo,
   onRedo,
+  onOpenPresets,
   onOpenExport,
 }) => {
   const isVideo = mediaMode === 'video';
@@ -147,6 +160,22 @@ export const WorkspaceToolbar: React.FC<WorkspaceToolbarProps> = ({
             <Redo2 className="w-3.5 h-3.5 shrink-0" />
           </button>
         </div>
+
+        <button
+          type="button"
+          data-testid="open-presets-btn"
+          onClick={onOpenPresets}
+          title="Studio Presets"
+          aria-label="Studio Presets"
+          className={`h-8 w-8 sm:w-auto sm:px-2.5 rounded-lg border text-[12px] sm:text-[12.5px] font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+            hasActivePreset
+              ? 'bg-[#6EA8FE]/18 hover:bg-[#6EA8FE]/26 border-[#6EA8FE]/45 text-white'
+              : 'bg-white/[0.06] hover:bg-white/[0.12] border-white/[0.1] text-slate-100'
+          }`}
+        >
+          <Sparkles className="w-3.5 h-3.5 text-[#7DB8FF] shrink-0" />
+          <span className="hidden sm:inline">Presets</span>
+        </button>
 
         <button
           type="button"

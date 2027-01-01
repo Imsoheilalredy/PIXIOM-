@@ -10,6 +10,7 @@ import { ExportPngModal } from './components/ExportPngModal';
 import { InspectorPanel } from './components/InspectorPanel';
 import { MobileStudioDock } from './components/MobileStudioDock';
 import { PreviewWorkspace } from './components/PreviewWorkspace';
+import { StudioPresetsDrawer } from './components/StudioPresetsDrawer';
 import { VideoExportModal } from './components/VideoExportModal';
 import { VideoPreviewWorkspace } from './components/VideoPreviewWorkspace';
 import { WorkspaceToolbar } from './components/WorkspaceToolbar';
@@ -108,6 +109,15 @@ import {
   undoHistorySnapshot,
   type HistoryStack,
 } from './studio/history';
+import {
+  applyPresetToStudioState,
+  BUILTIN_STUDIO_PRESETS,
+  createPresetFromStudioState,
+  deleteCustomPreset,
+  loadCustomPresets,
+  saveCustomPreset,
+  type StudioPreset,
+} from './studio/presets';
 import type { PixomStudioState, StageBackdrop, ViewMode } from './studio/types';
 
 const BACKDROP_CYCLE: StageBackdrop[] = ['void', 'graphite', 'paper', 'checker'];
@@ -261,6 +271,9 @@ export default function App() {
   const [savedPalettes, setSavedPalettes] = useState<CustomColorPalette[]>(() =>
     loadSavedCustomPalettes()
   );
+  const [presetsDrawerOpen, setPresetsDrawerOpen] = useState(false);
+  const [customPresets, setCustomPresets] = useState<StudioPreset[]>(() => loadCustomPresets());
+  const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [renderOutput, setRenderOutput] = useState<RenderGridOutput | null>(null);
   const [statusText, setStatusText] = useState('Ready — import an image to begin');
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -381,6 +394,7 @@ export default function App() {
   // Commit state change with debounced history snapshot (keeps slider drags responsive)
   const updateState = useCallback(
     (updater: (prev: PixomStudioState) => PixomStudioState, immediateHistory = false) => {
+      setActivePresetId(null);
       setState((prev) => {
         const next = updater(prev);
         if (historyTimerRef.current !== null) {
@@ -668,6 +682,7 @@ export default function App() {
   const handleUndo = useCallback(() => {
     const res = undoHistorySnapshot(history);
     if (res.state) {
+      setActivePresetId(null);
       setHistory(res.history);
       setState(res.state);
       setStatusText('Undid last adjustment');
@@ -677,6 +692,7 @@ export default function App() {
   const handleRedo = useCallback(() => {
     const res = redoHistorySnapshot(history);
     if (res.state) {
+      setActivePresetId(null);
       setHistory(res.history);
       setState(res.state);
       setStatusText('Redid adjustment');
@@ -2174,8 +2190,82 @@ export default function App() {
     setStatusText(`Reset ${engineRegistry.get(state.activeEngine).name} settings`);
   }, [updateState, state.activeEngine, hasMask]);
 
+  const handleApplyPreset = useCallback(
+    (preset: StudioPreset) => {
+      let freshExtractedColors: string[] | undefined;
+      if (
+        state.mediaMode === 'image' &&
+        asset &&
+        preset.color.mode === 'palette' &&
+        preset.color.paletteSource === 'extracted'
+      ) {
+        freshExtractedColors = extractPaletteMedianCut(
+          asset.originalBuffer,
+          preset.color.extractCount ?? 8
+        );
+      }
+
+      if (historyTimerRef.current !== null) {
+        window.clearTimeout(historyTimerRef.current);
+        historyTimerRef.current = null;
+      }
+
+      setState((prev) => {
+        const next = applyPresetToStudioState(prev, preset, freshExtractedColors);
+        setHistory((h) => pushHistorySnapshot(h, next));
+        return next;
+      });
+      setActivePresetId(preset.id);
+
+      if (state.mediaMode === 'video') {
+        videoWorkerClientRef.current?.resetTemporal();
+        if (
+          videoAsset &&
+          preset.color.mode === 'palette' &&
+          preset.color.paletteSource === 'extracted'
+        ) {
+          void runKeyframePaletteSampling(videoAsset, preset.color.extractCount ?? 8);
+        }
+      }
+
+      const engineName = engineRegistry.get(preset.engineId).name;
+      setStatusText(`Preset applied — ${preset.name} (${engineName})`);
+    },
+    [state.mediaMode, asset, videoAsset, runKeyframePaletteSampling]
+  );
+
+  const handleApplyRandomPreset = useCallback(() => {
+    const pool = [...BUILTIN_STUDIO_PRESETS, ...customPresets];
+    if (pool.length === 0) return;
+    const candidates =
+      pool.length > 1 && activePresetId
+        ? pool.filter((p) => p.id !== activePresetId)
+        : pool;
+    const choice = candidates[Math.floor(Math.random() * candidates.length)] ?? pool[0];
+    handleApplyPreset(choice);
+  }, [customPresets, activePresetId, handleApplyPreset]);
+
+  const handleSaveCurrentPreset = useCallback(
+    (name: string) => {
+      const created = createPresetFromStudioState(name, state);
+      const next = saveCustomPreset(created);
+      setCustomPresets(next);
+      setActivePresetId(created.id);
+      setStatusText(`Saved custom preset "${created.name}"`);
+    },
+    [state]
+  );
+
+  const handleDeleteCustomPreset = useCallback((presetId: string) => {
+    const next = deleteCustomPreset(presetId);
+    setCustomPresets(next);
+    setActivePresetId((curr) => (curr === presetId ? null : curr));
+    setStatusText('Deleted saved custom preset');
+  }, []);
+
   const handleResetAll = useCallback(() => {
     const defaults = createDefaultPixomState();
+    setActivePresetId(null);
     setBaseMask(null);
     setMaskHistory(createHistoryStack<SubjectMask | null>(null, 24));
     setScribbles([]);
@@ -2351,11 +2441,13 @@ export default function App() {
         videoAsset={videoAsset}
         canUndo={canUndo}
         canRedo={canRedo}
+        hasActivePreset={Boolean(activePresetId)}
         onSetMediaMode={handleSetMediaMode}
         onImportImage={openFilePicker}
         onImportVideo={openVideoFilePicker}
         onUndo={handleUndo}
         onRedo={handleRedo}
+        onOpenPresets={() => setPresetsDrawerOpen(true)}
         onOpenExport={() => {
           if (state.mediaMode === 'video') {
             setVideoExportError(null);
@@ -2540,6 +2632,18 @@ export default function App() {
         onDownloadResult={handleDownloadExportedVideo}
         onResetResult={handleResetVideoExportResult}
         onClose={handleCloseVideoExportModal}
+      />
+
+      {/* Curated Studio Presets Drawer (35 Built-in + Custom Saved Presets) */}
+      <StudioPresetsDrawer
+        open={presetsDrawerOpen}
+        activePresetId={activePresetId}
+        customPresets={customPresets}
+        onApplyPreset={handleApplyPreset}
+        onApplyRandomPreset={handleApplyRandomPreset}
+        onSaveCurrentPreset={handleSaveCurrentPreset}
+        onDeleteCustomPreset={handleDeleteCustomPreset}
+        onClose={() => setPresetsDrawerOpen(false)}
       />
     </div>
   );
