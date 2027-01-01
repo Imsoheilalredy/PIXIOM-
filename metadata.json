@@ -1,0 +1,6 @@
+{
+  "name": "PIXIOM — Pixel Image & Rendering Studio",
+  "description": "Algorithm-first pixel art, dithering, halftone, and display simulation studio running locally in the browser.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
